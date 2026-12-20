@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* McManager theme on top of HeroUI v3 defaults.
+   Rules: blue (--brand) only on the logo and each screen's one primary action.
+   --accent is a calm green used for selection, switches, charts and "running". */
+:root,
+.light {
+  --brand: oklch(0.6204 0.195 253.83);            /* HeroUI blue, #0485f7 */
+  --brand-hover: oklch(0.57 0.19 253.83);
+  --accent: oklch(0.56 0.14 150);                  /* deep green */
+  --accent-foreground: oklch(0.99 0 0);
+  --map-water: #4291a9;
+  --radius: 0.75rem;
+  --field-radius: 0.75rem;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --notif: oklch(0.6532 0.2328 25.74);
+  --muted: oklch(0.49 0.012 286);                  /* ≥5:1 on background and surface */
+  --field-border: oklch(0.86 0.004 286);           /* visible input edges */
+  --control-off: oklch(0.80 0.005 286);            /* off switch track, ≥3:1 vs surface */
+  --control-edge: oklch(0.62 0.01 286);            /* checkbox border, ≥3:1 */
+  --success-fg: oklch(0.46 0.12 150);              /* status text, ≥4.5:1 on white and tinted cards */
+  --danger-fg: oklch(0.52 0.19 27);
+  --warning-fg: oklch(0.53 0.13 65);
+}
+.dark {
+  --brand: oklch(0.6204 0.195 253.83);
+  --brand-hover: oklch(0.67 0.18 253.83);
+  --accent: oklch(0.72 0.16 150);
+  --accent-foreground: oklch(0.2103 0.0059 285.89);
+  --notif: oklch(0.594 0.1967 24.63);
+  --field-border: oklch(0.36 0.006 286);
+  --control-off: oklch(0.42 0.006 286);
+  --control-edge: oklch(0.58 0.01 286);
+  --muted: oklch(0.705 0.015 286);                 /* ≥5:1 on dark background */
+  --success-fg: oklch(0.76 0.17 150);
+  --danger-fg: oklch(0.75 0.15 25);
+  --warning-fg: oklch(0.82 0.14 76);
+}
+
+html, body, #root { height: 100%; }
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
+.font-mono, code, kbd { font-family: var(--font-mono); }
+
+/* Primary buttons carry the brand blue; secondary text stays neutral. */
+.button--primary {
+  --button-bg: var(--brand);
+  --button-bg-hover: var(--brand-hover);
+  --button-bg-pressed: var(--brand-hover);
+  --button-fg: oklch(0.99 0 0);
+}
+.button--secondary { --button-fg: var(--foreground); }
+
+.pixelated { image-rendering: pixelated; shape-rendering: crispEdges; }
+
+/* Map hatch for "will be removed" (pruning): never colour alone. */
+.hatch-remove {
+  background-image: repeating-linear-gradient(135deg, rgba(220, 38, 38, 0.55) 0 3px, rgba(220, 38, 38, 0.18) 3px 7px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* Left-aligned, content-width tabs for page navigation. */
+.tabs-start .tabs__tab { width: auto; padding-inline: 0.875rem; }
+.tabs-start .tabs__list[data-orientation="horizontal"] { min-width: 0; }
+
+/* Segmented control: raised selected segment, quiet others (works in light and dark). */
+.seg { background: var(--default); padding: 3px; border-radius: 9999px; gap: 2px; }
+.seg .toggle-button {
+  border-radius: 9999px !important;
+  --toggle-button-bg: transparent;
+  --toggle-button-bg-hover: color-mix(in oklab, var(--surface), transparent 50%);
+  --toggle-button-bg-pressed: var(--toggle-button-bg-hover);
+  --toggle-button-fg: var(--muted);
+  --toggle-button-bg-selected: var(--surface);
+  --toggle-button-bg-selected-hover: var(--surface);
+  --toggle-button-bg-selected-pressed: var(--surface);
+  --toggle-button-fg-selected: var(--foreground);
+  height: 2rem;
+}
+.seg .toggle-button[data-selected="true"] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 1px var(--border); font-weight: 600; }
+.dark .seg .toggle-button[data-selected="true"] { background: oklch(0.36 0.006 286); box-shadow: 0 0 0 1px oklch(0.45 0.006 286); }
+.seg.seg-md .toggle-button { height: 2.25rem; }
+
+/* Square, visible checkboxes; visible off switches. */
+.checkbox__control { border-radius: 5px !important; border-color: var(--control-edge) !important; border-width: 1.5px !important; }
+.checkbox__control::before { border-radius: 4px !important; }
+.checkbox[data-selected="true"] .checkbox__control, .checkbox__control[data-selected="true"] { border-color: transparent !important; }
+.switch { --switch-control-bg: var(--control-off); }
+
+/* One scrim for overlays; dialogs get an edge in dark mode. */
+.modal__backdrop--opaque, .drawer__backdrop--opaque { background: rgb(0 0 0 / 0.42); }
+.dark .modal__backdrop--opaque, .dark .drawer__backdrop--opaque { background: rgb(0 0 0 / 0.62); }
+.dark .modal__dialog, .dark .drawer__dialog { box-shadow: 0 0 0 1px var(--border), 0 20px 50px rgb(0 0 0 / 0.5); }
+
+/* Input fields: visible edge on the page background. */
+.input, .textarea, .select__trigger, .search-field__group, .input-otp__slot { box-shadow: inset 0 0 0 1px var(--field-border); }
+
+/* Status words use text-safe tones; bright fills stay for dots and icons. */
+.text-success { color: var(--success-fg); }
+.text-warning { color: var(--warning-fg); }
+.text-danger { color: var(--danger-fg); }
+/* Digits line up where numbers are compared; prose keeps normal hyphens. */
+table, .number-field__input, .input-otp__slot, .tabular { font-variant-numeric: tabular-nums; }
+/* Steppers size to their digits instead of clipping them. */
+.number-field__input { padding-inline: 0.25rem; text-align: center; }
+/* Maps glare in dark mode. */
+.dark svg.map-canvas, .dark .map-art { filter: brightness(0.8) saturate(0.9); }
+.chip { letter-spacing: normal; }
+code, .nowrap-code { white-space: nowrap; }
+p { text-wrap: pretty; }
+
+/* New onboarding: one easing, short durations, one entrance per step. */
+@keyframes hello-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hello-pop { 0% { opacity: 0; transform: scale(0.85); } 70% { transform: scale(1.04); } 100% { opacity: 1; transform: none; } }
+@keyframes hello-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes hello-burst { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(180deg); } }
+.hello-in { animation: hello-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.hello-pop { animation: hello-pop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.hello-bob { animation: hello-bob 3.2s ease-in-out infinite; }
+.hello-burst { animation: hello-burst 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 200ms both; }
+@keyframes hello-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.hello-float { animation: hello-float 6s ease-in-out infinite; }
+
+/* Minecraft-style pixel font (Monocraft, SIL OFL 1.1, see src/assets/fonts/Monocraft-LICENSE.txt). */
+@font-face { font-family: "Monocraft"; src: url("./assets/fonts/Monocraft.otf") format("opentype"); font-display: swap; }
+.font-mc { font-family: "Monocraft", ui-monospace, monospace; letter-spacing: 0; -webkit-font-smoothing: none; }
+.mc-shadow { text-shadow: 2px 2px 0 #3f3f3f; }
+.mc-shadow-gray { text-shadow: 2px 2px 0 #2a2a2a; }

@@ -1,0 +1,6 @@
+node_modules
+src-tauri/target
+src-tauri/host/*
+!src-tauri/host/.keep
+src-tauri/gen
+src-tauri/host-publish

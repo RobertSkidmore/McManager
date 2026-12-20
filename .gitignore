@@ -1,0 +1,39 @@
+# Build output
+bin/
+obj/
+publish/
+TestResults/
+node_modules/
+dist/
+dist-desktop/
+*.tsbuildinfo
+
+# Tauri / Rust
+McManager.Desktop/src-tauri/target/
+McManager.Desktop/src-tauri/gen/
+McManager.Desktop/src-tauri/host/*
+!McManager.Desktop/src-tauri/host/.keep
+McManager.Desktop/src-tauri/host-publish/
+McManager.Desktop/src-tauri/agent-publish/
+
+# Screenshots and test output
+McManager.UI/shots/
+McManager.UI/sheets/
+*.log
+
+# Editors and OS
+.vs/
+.vscode/
+.idea/
+*.user
+.DS_Store
+Thumbs.db
+
+# Secrets - never commit
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+ms-client-id.txt
+local.properties
