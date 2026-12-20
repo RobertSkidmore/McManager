@@ -109,7 +109,21 @@ public static class Installer
     {
         for (var i = 0; ; i++)
         {
-            try { File.Copy(src, dest, true); File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(src)); return; }
+            try
+            {
+                if (OperatingSystem.IsWindows()) File.Copy(src, dest, true);
+                else
+                {
+                    // Linux refuses to overwrite a program that is running ("Text file busy"), e.g. when
+                    // reinstalling where McManager already runs. Copy beside it and swap it in: running
+                    // copies keep the old file until the service restarts at the end of install.
+                    var tmp = dest + ".new";
+                    File.Copy(src, tmp, true);
+                    File.Move(tmp, dest, true);
+                }
+                File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(src));
+                return;
+            }
             catch (IOException) when (i < 60) { Thread.Sleep(1000); }
             catch (UnauthorizedAccessException) when (i < 60) { Thread.Sleep(1000); }
         }
