@@ -5,7 +5,7 @@ using McManager.Host;
 // mcmanager-host: the background service that makes and runs Minecraft servers on this machine.
 // Subcommands: (none) run · install · uninstall · token · pair (show a code so another computer can add this one) · help
 if (args.Length > 0 && args[0] is "install" or "uninstall" or "token" or "pair" or "help" or "--help" or "-h")
-    return args[0] == "pair" ? await Installer.Pair() : Installer.Run(args[0]);
+    return args[0] == "pair" ? await Installer.Pair(args) : Installer.Run(args[0]);
 
 var port = int.TryParse(Environment.GetEnvironmentVariable("MCM_PORT"), out var pp) ? pp : 47800;
 var token = Paths.Token();
@@ -67,6 +67,7 @@ app.MapGet("/api/check", () => SystemCheck.Run());
 // ---- pairing: this PC runs servers for another computer
 app.MapPost("/api/pair/open", () => Remote.Open());
 app.MapGet("/api/pair/status", () => Remote.Status());
+app.MapPost("/api/pair/grant", (PairClaim c) => Results.Ok(Remote.Grant(c.Name)));
 app.MapPost("/api/pair/close", () => { Remote.Close(); return Results.Ok(); });
 app.MapPost("/api/pair/claim", (PairClaim c) => Remote.Claim(c.Code, c.Name));
 app.MapDelete("/api/pair/clients/{id}", (string id) => Remote.Unpair(id) ? Results.Ok() : Results.NotFound());
@@ -78,6 +79,14 @@ app.MapGet("/api/machines", async () =>
     var checks = await Task.WhenAll(list.Select(Remote.Check));
     return list.Select((m, i) => new { m.Id, m.Name, m.Address, m.Os, m.Paired, online = checks[i] != null, check = checks[i] });
 });
+app.MapPost("/api/machines/ssh-install", (SshInstall.Request r) =>
+{
+    try { return Results.Ok(Ssh(SshInstall.Start(r))); }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+});
+app.MapGet("/api/machines/ssh-install/{id}", (string id) => SshInstall.Get(id) is { } j ? Results.Ok(Ssh(j)) : Results.NotFound());
+static object Ssh(SshInstall.Job j) => new { j.Id, j.Host, j.Finished, j.Error, j.Help, j.Warning, j.MachineId, j.Name, j.Os,
+    steps = j.Steps.Select(s => new { s.Id, s.Label, s.State, s.Detail }) };
 app.MapPost("/api/machines/pair", async (PairRequest r) =>
 {
     try { var m = await Remote.Pair(r.Code, r.Address); return Results.Ok(new { m.Id, m.Name, m.Address, m.Os }); }

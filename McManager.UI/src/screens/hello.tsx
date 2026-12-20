@@ -1,6 +1,6 @@
 /* New onboarding ("hello" flow): Welcome → You → Your server → Building → Live.
    One idea runs through it: the stage on the right shows your server coming to life. */
-import { Alert, Button, Card, Chip, Description, FieldError, Form, InputGroup, Label, Spinner, TextField, toast } from '@heroui/react';
+import { Alert, Button, Card, Chip, Description, FieldError, Form, InputGroup, Label, Spinner, Tabs, TextField, toast } from '@heroui/react';
 import { ArrowRight, Check, ChevronLeft, Copy, ExternalLink, Loader2, Plus, X } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +8,7 @@ import { Face, Head, Logo, MapView, PixelIcon } from '../components/art';
 import { cx } from '../components/ui';
 import { servers, type IconKind } from '../data/mock';
 import { useNav } from '../lib/router';
-import { faceFromSkin, host, isReal, mcProfile, me as meStore, msConfigured, msSignIn, type Machine, type PairStatus } from '../real/api';
+import { faceFromSkin, host, isReal, mcProfile, me as meStore, msConfigured, msSignIn, type Machine, type PairStatus, type SshJob } from '../real/api';
 import { LiveStage3D, MultiplayerStageMC, PlayerStage3D, WelcomeStage3D } from './hello-scenes';
 import { RealBuild, RealLive } from './hello-real';
 import { refreshNow } from '../real/live';
@@ -507,9 +507,23 @@ export function HelloPair() {
     setBusy(false);
   };
   const digits = code.replace(/\D/g, '').slice(0, 6);
+  const [way, setWay] = useState<'code' | 'ssh'>(route.q.get('way') === 'ssh' ? 'ssh' : 'code');
+  const [job, setJob] = useState<SshJob | null>(null);
+  const draft = useRef({ where: '', user: '', pw: '' });
+  const linked = async (mid: string, name: string) => {
+    toast.success(`Linked with ${name}`);
+    await refreshNow();
+    if (!keep && servers.length) go(`/machines/${mid}`);
+    else go(`/hello/server?on=${mid}${keep}`);
+  };
+  if (job) return <SshProgress job={job} onJob={setJob} onBack={() => setJob(null)} onNext={linked} />;
   return (
     <Frame step={keep || !servers.length ? 1 : undefined} back={!keep && servers.length ? '/' : `/hello/server?${keep.slice(1)}`} stage={<WelcomeStage3D />}>
       <Title sub="Good for a PC that stays on, like a spare desktop or a home server">Run it on another computer</Title>
+      <Tabs selectedKey={way} onSelectionChange={(k) => setWay(k as 'code' | 'ssh')} className="mb-6 self-start">
+        <Tabs.ListContainer><Tabs.List aria-label="How to add it"><Tabs.Tab id="code">With a pairing code<Tabs.Indicator /></Tabs.Tab><Tabs.Tab id="ssh">Install over SSH<Tabs.Indicator /></Tabs.Tab></Tabs.List></Tabs.ListContainer>
+      </Tabs>
+      {way === 'ssh' ? <SshForm draft={draft.current} onStarted={setJob} /> : <>
       <ol className="space-y-3 text-[15px] mb-6">
         <li className="flex gap-3"><span className="size-6 rounded-full bg-default grid place-items-center text-xs font-medium shrink-0">1</span><span>On that computer, install McManager and open it</span></li>
         <li className="flex gap-3"><span className="size-6 rounded-full bg-default grid place-items-center text-xs font-medium shrink-0">2</span><span>Choose <span className="font-medium">Show a pairing code</span> at the bottom of the first screen. On Linux without a screen, run <span className="font-mono text-sm">mcmanager-host pair</span></span></li>
@@ -532,6 +546,84 @@ export function HelloPair() {
           {!manual && <button type="button" onClick={() => setManual(true)} className="text-sm text-muted hover:text-foreground underline underline-offset-4 decoration-border">Not on the same network?</button>}
         </div>
       </Form>
+      </>}
+    </Frame>
+  );
+}
+
+/** Install over SSH: where it is and how to log in. McManager does the rest. */
+function SshForm({ draft, onStarted }: { draft: { where: string; user: string; pw: string }; onStarted: (j: SshJob) => void }) {
+  // Kept in the parent, so "Try again" comes back with what was typed.
+  const [where, setWhere0] = useState(draft.where);
+  const [user, setUser0] = useState(draft.user);
+  const [pw, setPw0] = useState(draft.pw);
+  const setWhere = (v: string) => { draft.where = v; setWhere0(v); };
+  const setUser = (v: string) => { draft.user = v; setUser0(v); };
+  const setPw = (v: string) => { draft.pw = v; setPw0(v); };
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const start = async () => {
+    setBusy(true); setErr('');
+    try { onStarted(await host.sshInstall({ host: where.trim(), user: user.trim(), password: pw || undefined })); }
+    catch (e) { setErr(String(e).replace(/^Error: /, '')); }
+    setBusy(false);
+  };
+  const ready = where.trim() && (user.trim() || where.includes('@'));
+  return (
+    <Form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (ready) start(); }}>
+      <div className="flex gap-3 max-w-lg">
+        <TextField value={where} onChange={(v) => { setWhere(v); setErr(''); }} className="flex-1" autoFocus>
+          <Label>Computer</Label>
+          <InputGroup><InputGroup.Input placeholder="192.168.1.20" spellCheck={false} className="font-mono" /></InputGroup>
+        </TextField>
+        <TextField value={user} onChange={(v) => { setUser(v); setErr(''); }} className="w-44">
+          <Label>User</Label>
+          <InputGroup><InputGroup.Input placeholder="steve" spellCheck={false} autoCapitalize="off" className="font-mono" /></InputGroup>
+        </TextField>
+      </div>
+      <TextField value={pw} onChange={(v) => { setPw(v); setErr(''); }} type="password" className="max-w-sm">
+        <Label>Password</Label>
+        <InputGroup><InputGroup.Input autoComplete="off" /></InputGroup>
+        <Description>Used once to install, never saved. Leave it empty if this PC already has an SSH key for it</Description>
+      </TextField>
+      {err && <p className="text-sm text-danger" role="alert">{err}</p>}
+      <p className="text-sm text-muted">Linux only for now. It downloads McManager from GitHub, so that computer needs internet</p>
+      <Button type="submit" variant="primary" size="lg" className="self-start" isPending={busy} isDisabled={!ready}>Install</Button>
+    </Form>
+  );
+}
+
+function SshProgress({ job, onJob, onBack, onNext }: { job: SshJob; onJob: (j: SshJob) => void; onBack: () => void; onNext: (mid: string, name: string) => void }) {
+  useEffect(() => {
+    if (job.finished) return;
+    const t = setTimeout(() => host.sshJob(job.id).then(onJob).catch(() => {}), 1000);
+    return () => clearTimeout(t);
+  }, [job, onJob]);
+  const ok = job.finished && !job.error && job.machineId;
+  return (
+    <Frame stage={<WelcomeStage3D />}>
+      <Title sub={job.os ? `${job.os} · ${job.host}` : undefined}>{ok ? `Linked with ${job.name}` : job.error ? `Couldn't install on ${job.name ?? job.host}` : `Installing on ${job.name ?? job.host}`}</Title>
+      <ul className="flex flex-col gap-3.5 mb-6 max-w-md">
+        {job.steps.map((s) => (
+          <li key={s.id} className="flex items-center gap-2.5 text-[15px]">
+            <span className="size-5 grid place-items-center shrink-0">
+              {s.state === 'done' ? <span className="size-[18px] rounded-full bg-accent text-accent-foreground grid place-items-center"><Check className="size-3" strokeWidth={3} /></span>
+                : s.state === 'now' ? <Spinner size="sm" />
+                : s.state === 'failed' ? <span className="size-[18px] rounded-full bg-danger text-danger-foreground grid place-items-center"><X className="size-3" strokeWidth={3} /></span>
+                : <span className="size-[18px] rounded-full border-2 border-border" />}
+            </span>
+            <span className={s.state === 'todo' ? 'text-muted' : undefined}>{s.label}</span>
+            {s.detail && <span className="ml-auto text-sm text-muted tabular-nums">{s.detail}</span>}
+          </li>
+        ))}
+      </ul>
+      {job.error && <Alert status="danger" className="mb-6 max-w-lg"><Alert.Indicator /><Alert.Content><Alert.Title>{job.error}</Alert.Title>{job.help && <Alert.Description>{job.help}</Alert.Description>}</Alert.Content></Alert>}
+      {job.warning && <Alert status="warning" className="mb-6 max-w-lg"><Alert.Indicator /><Alert.Content><Alert.Title>One more thing</Alert.Title><Alert.Description>{job.warning}</Alert.Description></Alert.Content></Alert>}
+      {ok && !job.warning && <Alert status="success" className="mb-6 max-w-lg"><Alert.Indicator /><Alert.Content><Alert.Title>Starts by itself when that computer restarts</Alert.Title><Alert.Description>Keep it on so friends can always join</Alert.Description></Alert.Content></Alert>}
+      <div className="flex gap-2">
+        {ok && <Button variant="primary" size="lg" onPress={() => onNext(job.machineId!, job.name ?? job.host)}>Next</Button>}
+        {job.error && <Button variant="secondary" size="lg" onPress={onBack}>Try again</Button>}
+      </div>
     </Frame>
   );
 }

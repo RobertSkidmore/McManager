@@ -91,13 +91,32 @@ public static class Remote
                 if (++wrong >= 5) code = null;
                 return Results.Json(new { error = wrong >= 5 ? "Too many wrong tries. Show a new code on the other computer" : "That code isn't right" }, statusCode: 403);
             }
+            code = null;
+            return Results.Ok(Grant(name));
+        }
+    }
+
+    /// <summary>Adds a paired computer and returns what it needs to manage this one. Used by a correct code,
+    /// and over SSH (mcmanager-host pair --for), where logging in already proved who it is.</summary>
+    public static object Grant(string? name)
+    {
+        lock (Gate)
+        {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             var who = string.IsNullOrWhiteSpace(name) ? "Another computer" : name.Trim()[..Math.Min(40, name.Trim().Length)];
             clients.Add(new Client(Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant(), who, Hash(token), DateTime.UtcNow));
             Save(ClientsFile, clients);
-            claimedBy = who; code = null;
-            return Results.Ok(new { token, machineId = MachineId(), name = MachineName(), os = Os() });
+            claimedBy = who;
+            return new { token, machineId = MachineId(), name = MachineName(), os = Os(), port = Port };
         }
+    }
+
+    /// <summary>Saves a computer paired over SSH (the token came back through the SSH session).</summary>
+    public static Machine AddPaired(string id, string name, string address, string token, string os)
+    {
+        var m = new Machine(id, name, address, token, os, DateTime.UtcNow);
+        lock (Gate) { machines.RemoveAll(x => x.Id == m.Id); machines.Add(m); Save(MachinesFile, machines); }
+        return m;
     }
 
     public static bool Unpair(string id) { lock (Gate) { var n = clients.RemoveAll(c => c.Id == id); Save(ClientsFile, clients); return n > 0; } }

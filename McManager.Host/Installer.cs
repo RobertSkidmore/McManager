@@ -36,11 +36,29 @@ public static class Installer
     }
 
     /// <summary>Headless computers (no app): open pairing on the running service and show the code here.</summary>
-    public static async Task<int> Pair()
+    public static async Task<int> Pair(string[] args)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("MCM_PORT"), out var pp) ? pp : 47800;
         using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
         http.DefaultRequestHeaders.Add("X-McManager-Token", Paths.Token());
+        // Over SSH (McManager's "Install over SSH"): the login already proved who it is, so pair straight away and
+        // print the result for McManager to read. Waits up to a minute for a service that was just installed.
+        var at = Array.IndexOf(args, "--for");
+        if (at > 0)
+        {
+            var name = at + 1 < args.Length ? args[at + 1] : null;
+            for (var i = 0; ; i++)
+            {
+                try
+                {
+                    using var res = await http.PostAsync("/api/pair/grant", new StringContent(System.Text.Json.JsonSerializer.Serialize(new { name }), System.Text.Encoding.UTF8, "application/json"));
+                    if (res.IsSuccessStatusCode) { Console.WriteLine("MCM-PAIR " + await res.Content.ReadAsStringAsync()); return 0; }
+                }
+                catch (HttpRequestException) { }
+                if (i >= 30) { Console.Error.WriteLine("McManager didn't start on this computer. See ~/.local/share/mcmanager/logs"); return 1; }
+                await Task.Delay(2000);
+            }
+        }
         System.Text.Json.Nodes.JsonNode? st;
         try { st = System.Text.Json.Nodes.JsonNode.Parse(await (await http.PostAsync("/api/pair/open", null)).Content.ReadAsStringAsync()); }
         catch (HttpRequestException) { Console.Error.WriteLine("McManager isn't running on this computer. Run: mcmanager-host install"); return 1; }

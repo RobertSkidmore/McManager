@@ -30,12 +30,18 @@ Only people on the server's list can join.
 A PC that stays on (a spare desktop or a home server) is better than your gaming PC.
 
 1. On that computer, install McManager and choose **Show a pairing code** on the first screen.
-   On Linux without a screen: unpack `McManager-host-linux-x64.tar.gz`, run `./install.sh`, then
+   On Linux without a screen: download `McManager-host-linux-x64.tar.gz` (or `-arm64`) from the newest GitHub release, unpack it, run `./install.sh`, then
    `./mcmanager-host pair`.
 2. On your PC: **New server → Where should it run? → Another computer**, or the **+** next to *Machines*,
    then type the 6-digit code.
 3. Same home network: it finds the other computer by itself. Elsewhere: type its address too (its Tailscale
    address works from anywhere).
+
+**Linux computer you can SSH into?** Choose **Install over SSH** instead, type its address, your user name
+there and your password (used once, never saved; leave it empty if your PC has an SSH key for it), and
+press **Install**. McManager logs in, downloads the Linux version from GitHub there, installs it and links
+it to your PC. If it says the service only runs while you're logged in, run the `sudo loginctl enable-linger`
+command it shows once on that computer.
 
 ## Mods and data packs
 

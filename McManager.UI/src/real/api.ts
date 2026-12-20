@@ -49,6 +49,8 @@ export const host = {
   // other computers
   machines: () => call<Machine[]>('GET', '/api/machines'),
   pair: (code: string, address?: string) => call<{ id: string; name: string; address: string; os: string }>('POST', '/api/machines/pair', { code, address: address || null }),
+  sshInstall: (b: { host: string; user: string; password?: string }) => call<SshJob>('POST', '/api/machines/ssh-install', b),
+  sshJob: (id: string) => call<SshJob>('GET', `/api/machines/ssh-install/${id}`),
   forget: (mid: string) => call<void>('DELETE', `/api/machines/${mid}`),
   pairOpen: () => call<PairStatus>('POST', '/api/pair/open'),
   pairStatus: () => call<PairStatus>('GET', '/api/pair/status'),
@@ -122,3 +124,9 @@ export const me = {
 };
 
 export type Bedrock = { available: boolean; enabled: boolean; minecraft: string; port: number | null; lanAddress: string | null; publicAddress: string | null };
+
+export type SshJob = {
+  id: string; host: string; finished: boolean; error?: string | null; help?: string | null; warning?: string | null;
+  machineId?: string | null; name?: string | null; os?: string | null;
+  steps: { id: string; label: string; state: 'todo' | 'now' | 'done' | 'failed'; detail?: string | null }[];
+};

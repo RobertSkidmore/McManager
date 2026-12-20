@@ -1,13 +1,16 @@
 #!/bin/bash
 # Builds the Linux download for "run servers on another computer" (no app needed there):
-#   publish/linux/McManager-host-linux-x64.tar.gz  ->  tar xzf ...; cd mcmanager; ./install.sh
+#   publish/linux/McManager-host-linux-{x64,arm64}.tar.gz  ->  tar xzf ...; cd mcmanager; ./install.sh
+# McManager's "Install over SSH" downloads these from the newest GitHub release (tools/release-linux-host.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.dotnet:$PATH"
-out=publish/linux; stage=$out/mcmanager
-rm -rf "$out"; mkdir -p "$stage"
+out=publish/linux
+rm -rf "$out"; mkdir -p "$out"
+for arch in ${ARCHES:-x64 arm64}; do
+stage=$out/mcmanager; rm -rf "$stage"; mkdir -p "$stage"
 for p in Host Agent; do
-  dotnet publish McManager.$p -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o "$out/tmp-$p" >/dev/null
+  dotnet publish McManager.$p -c Release -r linux-$arch --self-contained -p:PublishSingleFile=true -o "$out/tmp-$p" >/dev/null
 done
 cp "$out/tmp-Host/mcmanager-host" "$out/tmp-Agent/mcmanager-agent" "$stage/"
 cat > "$stage/install.sh" <<'SH'
@@ -34,6 +37,7 @@ Your servers live in ~/.local/share/mcmanager. Remove McManager with ./mcmanager
 network for pairing, the game ports (TCP 25565 and up) for players on your network, TCP 47803 for
 resource packs, and UDP + TCP 19132 and up if you let Bedrock players join.
 TXT
-tar -C "$out" -czf "$out/McManager-host-linux-x64.tar.gz" mcmanager
-rm -rf "$out"/tmp-*
+tar -C "$out" -czf "$out/McManager-host-linux-$arch.tar.gz" mcmanager
+rm -rf "$out"/tmp-* "$stage"
+done
 ls -la "$out"
