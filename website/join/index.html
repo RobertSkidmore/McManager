@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open in McManager</title>
+<meta name="description" content="A friend offered to host a Minecraft server for you. Open the link in McManager to ask for one.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon.png">
+<style>
+@font-face { font-family: MM; src: url(../inter.woff2) format("woff2"); font-weight: 100 900; }
+:root { --bg: #f8f8f5; --fg: #171816; --muted: #5d5f5a; --line: #16171624; --card: #fff; --blue: #075ae8; --blue-hover: #0649bd; --bad: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #151614; --fg: #ececea; --muted: #a4a69f; --line: #ffffff1f; --card: #1d1e1c; --blue: #4d8dff; --blue-hover: #6ba0ff; --bad: #ff8a80; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.5 MM, "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.01em; min-height: 100vh; display: flex; flex-direction: column; }
+nav { display: flex; align-items: center; gap: 10px; padding: 18px 24px; border-bottom: 1px solid var(--line); font-weight: 750; letter-spacing: -0.04em; }
+nav img { width: 28px; height: 28px; }
+nav a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 16px; }
+.card { width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 32px; }
+h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.04em; margin: 0 0 8px; }
+p { margin: 0 0 16px; color: var(--muted); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none; border: 1px solid transparent; cursor: pointer; }
+.primary { background: var(--blue); color: #fff; }
+.primary:hover { background: var(--blue-hover); }
+.secondary { background: transparent; color: var(--fg); border-color: var(--line); }
+.secondary:hover { background: #8881; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 8px; }
+ol { margin: 20px 0 0; padding: 0 0 0 20px; color: var(--muted); }
+ol li { margin: 6px 0; }
+ol b { color: var(--fg); font-weight: 600; }
+.small { font-size: 13px; margin-top: 24px; }
+.bad { color: var(--bad); }
+.copy { border: 0; background: none; color: var(--blue); font: inherit; font-size: 13px; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<nav><a href="../"><img src="../icon.png" alt="">McManager</a></nav>
+<main>
+  <div class="card" id="ok" hidden>
+    <h1>A friend can host a Minecraft server for you</h1>
+    <p>Open this in McManager, fill in a name and send. Your friend approves it, and the server shows up in your McManager.</p>
+    <div class="row">
+      <a class="btn primary" id="open" href="#">Open in McManager</a>
+      <a class="btn secondary" href="https://github.com/RobertSkidmore/McManager/releases/latest">Get McManager</a>
+    </div>
+    <ol>
+      <li>Nothing opened? <b>Get McManager</b> (free, Windows), install it,</li>
+      <li>then come back here and press <b>Open in McManager</b> again.</li>
+    </ol>
+    <p class="small">The code in this link stays in your browser; this page doesn't send it anywhere. You can also <button class="copy" id="copy" type="button">copy the link</button> and paste it into McManager under New server → A friend's computer.</p>
+  </div>
+  <div class="card" id="bad" hidden>
+    <h1>This link is incomplete</h1>
+    <p class="bad">Part of it is missing. Ask your friend to copy it again from McManager (Machines → This PC → Host for friends).</p>
+  </div>
+</main>
+<script>
+(function () {
+  // Everything after # is the host link (key@addresses...). Browsers never send it to this site.
+  var code = decodeURIComponent(location.hash.slice(1));
+  var ok = /^[0-9a-f]{16,64}@[0-9A-Za-z.,\-]+(:\d{2,5})?(\/[0-9A-Za-z.\-]+:\d{2,5}\/[0-9a-f]{32})?\/?$/.test(code);
+  document.getElementById(ok ? 'ok' : 'bad').hidden = false;
+  if (!ok) return;
+  var app = 'mcmanager://host/' + code;
+  var open = document.getElementById('open');
+  open.href = app;
+  document.getElementById('copy').onclick = function () {
+    navigator.clipboard.writeText(location.href).then(function () { document.getElementById('copy').textContent = 'copied'; });
+  };
+  // Try once by itself; the browser asks before opening McManager.
+  setTimeout(function () { location.href = app; }, 400);
+})();
+</script>
+</body>
+</html>
