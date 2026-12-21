@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "McManager main window",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default", "notification:default"]
+  "permissions": ["core:default", "core:window:allow-set-fullscreen", "opener:default", "notification:default", "core:event:default"]
 }

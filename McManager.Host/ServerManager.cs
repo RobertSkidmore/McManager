@@ -29,6 +29,8 @@ public class ServerInfo
     public int RconPort { get; set; }
     public string? RconPassword { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;
+    public string? HostedFor { get; set; }      // made for a friend who asked (FriendHost.cs): their computer's id
+    public string? HostedForName { get; set; }  // and its name
 }
 
 public enum RunState { Stopped, Starting, Running, Stopping, Crashed }

@@ -112,6 +112,14 @@ public static class Playit
         throw new TimeoutException("playit.gg made the tunnel but no address arrived yet");
     }
 
+    /// <summary>Deletes the tunnel to a local port (if there is one).</summary>
+    public static async Task RemoveTunnel(int port, string? kind, CancellationToken ct)
+    {
+        var secret = Secret ?? throw new InvalidOperationException("Not connected to playit.gg");
+        var run = await Call("/agents/rundata", new { }, secret, ct);
+        if (FindTunnel(run!, port, kind)?["id"]?.GetValue<string>() is { } id) await Call("/tunnels/delete", new { tunnel_id = id }, secret, ct);
+    }
+
     static JsonNode? FindTunnel(JsonNode run, int port, string? kind) =>
         run["tunnels"]?.AsArray().FirstOrDefault(t => t?["local_port"]?.GetValue<int>() == port &&
             (kind == null ? t?["tunnel_type"] is null : (t?["tunnel_type"]?.GetValue<string>() ?? "minecraft-java") == kind));

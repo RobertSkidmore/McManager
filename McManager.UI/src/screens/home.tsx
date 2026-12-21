@@ -16,6 +16,7 @@ import { agent, featured, lastBackup, needsYou, peopleToday, refreshNow } from '
 import { RealMap } from '../real/RealMap';
 import { Confirm, RealAlerts, markAllRead } from '../real/RealTabs';
 import { PlayOn } from '../real/RealJoined';
+import { HostRequests, MyAsks } from '../real/RealHosting';
 
 export const roleFor = (s: Server, role: string) => (s.id === 'sam' ? 'player' : role) as Server['myRole'];
 
@@ -455,6 +456,7 @@ export function HomeScreen() {
       {staff && role !== 'moderator' && <StatStrip list={mine} />}
       <div className="grid lg:grid-cols-[1fr_320px] 2xl:grid-cols-[1fr_380px] gap-6">
         <div className="min-w-0">
+          {isReal && <><HostRequests /><MyAsks /></>}
           <Spotlight />
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold">Your servers</h2>

@@ -341,13 +341,44 @@ fn local_worlds() -> Vec<Value> {
     out
 }
 
+/// A friend's host link clicked in the browser (mcmanager://host/...), waiting for the page to pick it up.
+static PENDING_LINK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn got_link(app: &tauri::AppHandle, urls: Vec<String>) {
+    use tauri::{Emitter, Manager};
+    let Some(u) = urls.into_iter().find(|u| u.starts_with("mcmanager://")) else { return };
+    *PENDING_LINK.lock().unwrap() = Some(u);
+    if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+    let _ = app.emit("mcm-link", ());
+}
+
+/// The page asks for (and clears) the last host link that opened McManager.
+#[tauri::command]
+fn take_link() -> Option<String> { PENDING_LINK.lock().unwrap().take() }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // One McManager at a time: a link clicked while it's open goes to the open window.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .setup(|app| {
+            use tauri_plugin_deep_link::DeepLinkExt;
+            #[cfg(any(windows, target_os = "linux"))]
+            { let _ = app.deep_link().register_all(); }
+            let handle = app.handle().clone();
+            if let Ok(Some(urls)) = app.deep_link().get_current() { got_link(&handle, urls.into_iter().map(|u| u.to_string()).collect()); }
+            let h2 = handle.clone();
+            app.deep_link().on_open_url(move |e| got_link(&h2, e.urls().into_iter().map(|u| u.to_string()).collect()));
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![host_status, host_api, host_install, mc_profile, ms_sign_in, ms_configured, pick_folder, local_worlds])
+        .invoke_handler(tauri::generate_handler![host_status, host_api, host_install, mc_profile, ms_sign_in, ms_configured, pick_folder, local_worlds, take_link])
         .run(tauri::generate_context!())
         .expect("error while running McManager");
 }

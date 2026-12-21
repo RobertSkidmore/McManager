@@ -1,4 +1,5 @@
 import { Toast, toast } from '@heroui/react';
+import { toggleFullscreen } from './real/fullscreen';
 import { useEffect, type ComponentType } from 'react';
 import { useNav, useHref } from './lib/router';
 import { MANIFEST } from './manifest';
@@ -9,6 +10,7 @@ import { ActivityScreen, ConsoleScreen, FilesScreen, OverviewScreen, Performance
 import { BackupsScreen, DestinationsScreen, MapScreen, ModsScreen, PlayersScreen, PruneDoneScreen, PruneScreen, WorldScreen } from './screens/server2';
 import { AppSettingsScreen, ConsolePlayersScreen, MachineScreen, MoveScreen, RestoreFromBackupScreen, ServerSettingsScreen } from './screens/settings';
 import { HelloBuild, HelloHost, HelloLive, HelloPair, HelloServer, HelloWelcome, HelloYou } from './screens/hello';
+import { HelloAsk, asking, useHostLinks } from './real/RealHosting';
 import { RealBoot, RealServer } from './screens/hello-real';
 import { HelloImport } from './screens/hello-import';
 import { AskParentScreen, CheckPcScreen, FirstServerScreen, InstallScreen, InviteLinksScreen, MachineAddedScreen, NoMinecraftScreen, SetupScreen, StartScreen, WelcomeScreen, WhereScreen } from './screens/onboarding';
@@ -53,7 +55,7 @@ function resolve(path: string[]): ComponentType {
     case 'machines': return MachineScreen;
     case 'settings': return AppSettingsScreen;
     case 'real': return b === 'server' ? RealServer : RealBoot;
-    case 'hello': return ({ you: HelloYou, server: HelloServer, build: HelloBuild, live: HelloLive, pair: HelloPair, host: HelloHost, import: HelloImport } as Record<string, ComponentType>)[b] ?? HelloWelcome;
+    case 'hello': return ({ you: HelloYou, server: HelloServer, build: HelloBuild, live: HelloLive, pair: HelloPair, host: HelloHost, import: HelloImport, ask: HelloAsk } as Record<string, ComponentType>)[b] ?? HelloWelcome;
     case 'welcome': return WelcomeScreen;
     case 'no-minecraft': return NoMinecraftScreen;
     case 'ask-parent': return AskParentScreen;
@@ -110,6 +112,7 @@ function Gallery() {
 export function App() {
   const { route } = useNav();
   useLive(); // desktop app: re-render when real data arrives
+  useHostLinks(); // a friend's host link clicked in the browser
   const Screen = resolve(route.path);
   const d = route.q.get('d');
   const Dialog = d ? DIALOGS[d] : null;
@@ -117,6 +120,7 @@ export function App() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       // F5 / Ctrl+R: fetch fresh data instead of reloading the whole app.
+      if (isReal && e.key === 'F11') { e.preventDefault(); void toggleFullscreen(); return; }
       if (isReal && (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r'))) { e.preventDefault(); refreshNow().then(() => toast('Up to date', { timeout: 1500 })); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); window.location.hash = window.location.hash.replace(/[?&]d=[^&]*/, '') + (window.location.hash.includes('?') ? '&' : '?') + 'd=D-02'; } };
     window.addEventListener('keydown', on);
@@ -124,7 +128,7 @@ export function App() {
   }, []);
   // Desktop app: dashboard pages wait for the first real data; with no servers yet, go make one.
   const setup = ['real', 'hello', 'gallery'].includes(route.path[0]);
-  useEffect(() => { if (isReal && !setup && liveReady() && servers.length === 0) window.location.hash = '#/hello/server'; });
+  useEffect(() => { if (isReal && !setup && liveReady() && servers.length === 0 && !asking.get()) window.location.hash = '#/hello/server'; });
   if (isReal && !setup && (!liveReady() || servers.length === 0)) return <div className="h-full grid place-items-center"><Spinner /></div>;
   return (
     <>

@@ -14,6 +14,7 @@ import { host, isReal } from '../real/api';
 import { RealSettings } from '../real/RealSettings';
 import { pcMemoryDay, refreshNow } from '../real/live';
 import { RealAppSettings } from '../real/RealAppSettings';
+import { HostForFriends } from '../real/RealHosting';
 
 function SubNav({ items, base, cur }: { items: { id: string; label: string; danger?: boolean }[]; base: string; cur: string }) {
   const href = useHref();
@@ -237,7 +238,8 @@ export function MachineScreen() {
             <SettingRow title="People who can create servers here" disabledReason={lock}><Button size="sm" variant="secondary" isDisabled={!!lock} onPress={() => openDialog('D-162', { dx: m.id })}>Manage…</Button></SettingRow>
             </div>
           </Section>}
-          {isReal && m.id !== 'this-pc' && <Section title="Danger zone" danger className="max-w-[760px]"><div><SettingRow title="Unpair this computer" desc="Its servers keep running there. This PC stops showing them until you pair again"><Button size="sm" variant="danger-soft" onPress={() => host.forget(m.id).then(() => { toast.success(`${m.name} unpaired`); refreshNow(); go('/'); }).catch((e) => toast.danger('Couldn’t unpair', { description: String(e) }))}>Unpair…</Button></SettingRow></div></Section>}
+          {isReal && m.id === 'this-pc' && <HostForFriends />}
+          {isReal && m.id !== 'this-pc' && <Section title="Danger zone" danger className="max-w-[760px]"><div><SettingRow title="Unpair this computer" desc={mine ? 'Its servers keep running there. This PC stops showing them until you pair again' : `Your servers keep running on ${m.name}. This PC stops showing them`}><Button size="sm" variant="danger-soft" onPress={() => host.forget(m.id).then(() => { toast.success(`${m.name} unpaired`); refreshNow(); go('/'); }).catch((e) => toast.danger('Couldn’t unpair', { description: String(e) }))}>Unpair…</Button></SettingRow></div></Section>}
           {mine && !isReal && <Section title="Danger zone" danger className="max-w-[760px]"><div><SettingRow title="Remove this machine" desc="Servers stay on its disk, shown as Unavailable"><Button size="sm" variant="danger-soft" onPress={() => openDialog('D-160', { dx: m.id })}>Remove…</Button></SettingRow></div></Section>}
         </div>
         <div className="space-y-4">

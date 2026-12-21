@@ -275,7 +275,7 @@ export function HelloServer() {
         <div>
           <div className="text-sm font-medium mb-2" id="where-l">Where should it run?</div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-labelledby="where-l">
-            {[{ id: 'this-pc', name: 'This PC', d: 'Runs while it’s on', ok: true }, ...others.map((m) => ({ id: m.id, name: m.name, d: m.online ? 'Paired computer' : 'Not reachable now', ok: m.online }))].map((m) => (
+            {[{ id: 'this-pc', name: 'This PC', d: 'Runs while it’s on', ok: true }, ...others.filter((m) => !m.friend).map((m) => ({ id: m.id, name: m.name, d: m.online ? 'Paired computer' : 'Not reachable now', ok: m.online }))].map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={on === m.id} disabled={!m.ok} onClick={() => setOn(m.id)}
                 className={cx('rounded-xl border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50', on === m.id ? 'border-foreground bg-surface' : 'border-border hover:bg-default/40')}>
                 <div className="text-sm font-medium truncate">{m.name}</div>
@@ -287,6 +287,11 @@ export function HelloServer() {
               <div className="text-sm font-medium inline-flex items-center gap-1.5"><Plus className="size-3.5" />Another computer</div>
               <div className="text-xs text-muted">One that stays on</div>
             </button>
+            {isReal && <button type="button" onClick={() => go(`/hello/ask?name=${encodeURIComponent(name)}&icon=${icon}&size=${size}`)}
+              className="rounded-xl border border-dashed border-border px-3 py-2.5 text-left hover:bg-default/40 outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              <div className="text-sm font-medium inline-flex items-center gap-1.5"><Plus className="size-3.5" />A friend’s computer</div>
+              <div className="text-xs text-muted">Ask them to host it</div>
+            </button>}
           </div>
         </div>
         <div className="rounded-xl bg-default/60 px-3.5 py-3 text-sm flex items-start gap-3">

@@ -338,9 +338,11 @@ export function RealBoot() {
         if (st.running && st.tokenReadable) {
           let ready = (await host.servers()).find((x) => x.ready);
           if (!ready) for (const m of (await host.machines().catch(() => [])).filter((m) => m.online)) { ready = (await host.serversOn(m.id).catch(() => [])).find((x) => x.ready); if (ready) break; }
+          if (location.hash.startsWith('#/hello/ask')) { await startLive(); return; } // opened by a friend's host link
           if (ready) { await startLive(); go(`/s/${ready.id}/overview`); return; }
         }
       } catch { /* not installed yet */ }
+      if (location.hash.startsWith('#/hello/ask')) return;
       go(meStore.get().mcName ? '/hello/server' : '/hello');
     })();
   }, []);

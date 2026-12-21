@@ -21,7 +21,7 @@ const at = (mid: string | null | undefined, path: string) => (mid ? `/api/machin
 /** Host path of a server (local or on a paired computer). */
 export const serverPath = (id: string) => { const [m, sid] = splitId(id); return at(m, `/api/servers/${sid}`); };
 
-export interface Machine { id: string; name: string; address: string; os: string; online: boolean; check?: Check | null }
+export interface Machine { id: string; name: string; address: string; os: string; online: boolean; check?: Check | null; friend?: boolean }
 export interface PairStatus { open: boolean; code?: string | null; expiresAt?: string | null; claimedBy?: string | null; name: string; addresses: string[]; port: number; clients: { id: string; name: string; paired: string }[] }
 
 export const host = {
@@ -73,6 +73,18 @@ export const host = {
   bedrock: (id: string) => call<Bedrock>('GET', `${serverPath(id)}/bedrock`),
   setBedrock: (id: string, enabled: boolean) => call<Bedrock>('POST', `${serverPath(id)}/bedrock`, { enabled }),
   allowBedrock: (id: string, name: string) => call<{ name: string }>('POST', `${serverPath(id)}/bedrock/allow`, { name }),
+  /** Host for friends: this PC's switch, limits, link and requests (owner side). */
+  hosting: () => call<Hosting>('GET', '/api/hosting'),
+  setHosting: (b: { enabled?: boolean; maxSize?: string; perFriend?: number; reserveMb?: number; name?: string }) => call<Hosting>('PUT', '/api/hosting', b),
+  newHostLink: () => call<Hosting>('POST', '/api/hosting/link'),
+  hostingPublic: () => call<Hosting['public']>('POST', '/api/hosting/public'),
+  approve: (id: string, size?: string) => call<Hosting>('POST', `/api/hosting/requests/${id}/approve`, { size: size ?? null, reason: null }),
+  decline: (id: string, reason?: string) => call<Hosting>('POST', `/api/hosting/requests/${id}/decline`, { size: null, reason: reason ?? null }),
+  /** Asking a friend's computer for a server (friend side). */
+  asks: () => call<Ask[]>('GET', '/api/asking'),
+  lookHost: (link: string) => call<HostInfo>('POST', '/api/asking/look', { link }),
+  ask: (b: { link: string; ownerName: string; name: string; icon: string; size: string; minecraft?: string; message?: string }) => call<Ask>('POST', '/api/asking', b),
+  cancelAsk: (id: string) => call<void>('DELETE', `/api/asking/${id}`),
   /** Minecraft's server list ping (for friends' servers). */
   ping: (address: string) => call<Ping>('GET', `/api/ping?address=${encodeURIComponent(address)}`),
 };
@@ -130,3 +142,14 @@ export type SshJob = {
   machineId?: string | null; name?: string | null; os?: string | null;
   steps: { id: string; label: string; state: 'todo' | 'now' | 'done' | 'failed'; detail?: string | null }[];
 };
+
+export type HostRequest = { id: string; fromName: string; ownerName: string; name: string; icon: string; size: string; sizeMb: number; minecraft?: string | null; message?: string | null; created: string; state: 'waiting' | 'approved' | 'declined' | 'cancelled'; reason?: string | null; serverId?: string | null; decided?: string | null };
+export type Hosting = {
+  enabled: boolean; maxSize: string; perFriend: number; reserveMb: number; link: string | null; name: string;
+  memory: { totalMb: number; mineMb: number; friendsMb: number; roomMb: number };
+  public: { state: 'off' | 'needs-setup' | 'approve' | 'working' | 'ready' | 'error'; address?: string | null; approveUrl?: string | null; error?: string | null };
+  requests: HostRequest[];
+  friends: { id: string; name: string; icon: string; ownerName: string; hostedForName?: string | null; memoryMb: number }[];
+};
+export type HostInfo = { machineId: string; name: string; address: string; fromAnywhere?: boolean; viaPublic?: boolean; maxSize: string; perFriend: number; sizes: { id: string; mb: number; allowed: boolean; fits: boolean }[] };
+export type Ask = { id: string; hostName: string; hostId: string; name: string; icon: string; size: string; state: 'waiting' | 'approved' | 'declined'; reason?: string | null; serverId?: string | null; ready: boolean; created: string; unreachable: boolean };

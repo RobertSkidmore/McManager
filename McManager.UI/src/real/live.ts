@@ -100,10 +100,10 @@ async function refresh() {
     const mm = ready.filter((s: J) => s.machine === m.id).map((s: J) => last(s.id)).find(Boolean);
     const c: J = m.check ?? {};
     return {
-      id: m.id, name: m.name, kind: /windows/i.test(m.os) ? 'windows' : 'linux', os: m.os, online: m.online, mine: true,
+      id: m.id, name: m.name, kind: /windows/i.test(m.os || c.os || '') ? 'windows' : 'linux', os: m.os || c.os || '', online: m.online, mine: !m.friend,
       cpu: Math.round(mm?.sysCpu ?? 0), memUsed: +((mm?.sysMemUsedMb ?? (c.memoryTotalMb && c.memoryFreeMb ? c.memoryTotalMb - c.memoryFreeMb : 0)) / 1024).toFixed(1), memTotal: Math.round((c.memoryTotalMb ?? 0) / 1024),
       diskUsed: c.diskTotalMb > 0 ? Math.round((c.diskTotalMb - c.diskFreeMb) / 1024) : 0, diskTotal: Math.round(((c.diskTotalMb > 0 ? c.diskTotalMb : c.diskFreeMb) ?? 0) / 1024),
-      uptime: c.uptimeSec ? upFor(c.uptimeSec) : '—', owner: M.personas.owner.name, version: ready.find((s: J) => s.machine === m.id)?.status?.agentVersion ?? '', lastSeen: m.online ? undefined : 'a while ago', address: m.address,
+      uptime: c.uptimeSec ? upFor(c.uptimeSec) : '—', owner: m.friend ? m.name : M.personas.owner.name, version: ready.find((s: J) => s.machine === m.id)?.status?.agentVersion ?? '', lastSeen: m.online ? undefined : 'a while ago', address: m.address,
     } as M.Machine;
   });
   replace(M.machines, [...[{
@@ -121,7 +121,7 @@ async function refresh() {
     return {
       id: s.id, name: s.name, icon: s.icon, machine: s.machine, type: 'Fabric', version: st.mcVersion || s.minecraft,
       state: STATE[s.state] ?? 'unknown', players: (st.onlinePlayers ?? []).length, max: st.maxPlayers || s.maxPlayers,
-      address: s.address ?? s.lanAddress, myRole: 'owner', owner: M.personas.owner.name, uptime: dur(st.startedAt),
+      address: s.address ?? s.lanAddress, myRole: 'owner', owner: s.hostedForFriend ? s.ownerName : M.personas.owner.name, uptime: dur(st.startedAt),
       speed: mspt == null || mspt < 40 ? 'Smooth' : mspt < 50 ? 'Slow' : 'Struggling', memGb: Math.round(s.memoryMb / 1024),
       bedrock: false, members: pl.filter((p) => p.whitelisted).length, connection: s.address ? 'playit' : 'lan',
     };

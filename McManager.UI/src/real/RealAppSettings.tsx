@@ -4,7 +4,8 @@ import { Button } from '@heroui/react';
 import { Laptop, Moon, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Face } from '../components/art';
-import { Choice, CopyField, KV, Panel, SettingRow, cx } from '../components/ui';
+import { Choice, CopyField, KV, Panel, SettingRow, Toggle, cx } from '../components/ui';
+import { setFullscreen, useFullscreen } from './fullscreen';
 import { servers } from '../data/mock';
 import { useNav, useHref } from '../lib/router';
 import { me as meStore } from './api';
@@ -22,6 +23,7 @@ export function RealAppSettings() {
   const me = meStore.get();
   const [version, setVersion] = useState('');
   const [out, setOut] = useState(false);
+  const full = useFullscreen();
   useEffect(() => { getVersion().then(setVersion).catch(() => {}); }, []);
   const items = [{ id: 'account', label: 'Account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }, { id: 'host', label: 'This PC as host' }, { id: 'about', label: 'About' }];
   const page = items.some((i) => i.id === cur) ? cur : 'account';
@@ -50,6 +52,7 @@ export function RealAppSettings() {
               <Choice key={id} title={<span className="inline-flex items-center gap-2">{ic}{l}</span>} selected={id === theme} onPress={() => setTheme(id === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : id)} />
             ))}
           </div>
+          <SettingRow title="Full screen" desc="No window border or taskbar. F11 switches it too"><Toggle label="Full screen" isSelected={full} onChange={(v) => void setFullscreen(v)} /></SettingRow>
         </Section>}
         {page === 'notifications' && <div className="max-w-md"><RealAlerts ids={servers.map((s) => s.id)} /></div>}
         {page === 'host' && <Section title="This PC as host">
@@ -81,6 +84,7 @@ const KEYS: [string[], string][] = [
   [['Ctrl', 'K'], 'Search and jump anywhere'],
   [['Ctrl', '1–9'], 'Open a server tab'],
   [['F5'], 'Get the latest numbers'],
+  [['F11'], 'Full screen on or off'],
   [['Tab'], 'Finish a console command'],
   [['↑', '↓'], 'Earlier console commands'],
 ];

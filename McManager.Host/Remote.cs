@@ -39,11 +39,11 @@ public static class Remote
         return id;
     }
 
-    static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-    static bool Same(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
+    internal static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    internal static bool Same(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
 
-    static List<T> Load<T>(string f) { try { return File.Exists(f) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(f), Net.JsonOpts) ?? [] : []; } catch { return []; } }
-    static void Save<T>(string f, List<T> v)
+    internal static List<T> Load<T>(string f) { try { return File.Exists(f) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(f), Net.JsonOpts) ?? [] : []; } catch { return []; } }
+    internal static void Save<T>(string f, List<T> v)
     {
         File.WriteAllText(f, JsonSerializer.Serialize(v, Net.JsonOpts));
         if (!Paths.IsWindows) try { File.SetUnixFileMode(f, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
@@ -51,11 +51,44 @@ public static class Remote
 
     // ================================================================ this machine as a host for others
 
-    public record Client(string Id, string Name, string TokenHash, DateTime Paired);
+    /// <summary>Servers = null: a paired computer of the owner (everything). A list: a friend's computer that
+    /// may only use the servers this machine hosts for them (FriendHost.cs).</summary>
+    public record Client(string Id, string Name, string TokenHash, DateTime Paired, List<string>? Servers = null);
     static List<Client> clients = Load<Client>(ClientsFile);
     static string? code; static DateTime codeUntil; static int wrong; static string? claimedBy;
 
-    public static bool Allowed(string? token) { if (string.IsNullOrEmpty(token)) return false; var h = Hash(token); lock (Gate) return clients.Any(c => Same(c.TokenHash, h)); }
+    public static bool Allowed(string? token) => Who(token) != null;
+    public static Client? Who(string? token) { if (string.IsNullOrEmpty(token)) return null; var h = Hash(token); lock (Gate) return clients.FirstOrDefault(c => Same(c.TokenHash, h)); }
+
+    /// <summary>Gives a friend's computer access to these servers only (a new token; any older one for them stops working).</summary>
+    public static string GrantServers(string clientId, string name, List<string> servers)
+    {
+        lock (Gate)
+        {
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            clients.RemoveAll(c => c.Id == clientId);
+            clients.Add(new Client(clientId, name, Hash(token), DateTime.UtcNow, servers));
+            Save(ClientsFile, clients);
+            return token;
+        }
+    }
+
+    /// <summary>A server was deleted: friends lose it. A friend left with none is unpaired.</summary>
+    public static void DropServer(string serverId)
+    {
+        lock (Gate)
+        {
+            var hit = clients.Where(c => c.Servers?.Contains(serverId) == true).ToList();
+            if (hit.Count == 0) return;
+            foreach (var c in hit)
+            {
+                clients.Remove(c);
+                var left = c.Servers!.Where(x => x != serverId).ToList();
+                if (left.Count > 0) clients.Add(c with { Servers = left });
+            }
+            Save(ClientsFile, clients);
+        }
+    }
     static bool IsOpen => code != null && DateTime.UtcNow < codeUntil;
 
     public static object Open()
@@ -75,7 +108,7 @@ public static class Remote
         {
             open = IsOpen, code = IsOpen ? code : null, expiresAt = IsOpen ? codeUntil : (DateTime?)null, claimedBy,
             name = MachineName(), addresses = LanAddresses().Select(a => a.ToString()).ToArray(), port = Port,
-            clients = clients.Select(c => new { c.Id, c.Name, c.Paired }).ToArray(),
+            clients = clients.Select(c => new { c.Id, c.Name, c.Paired, friend = c.Servers != null, servers = c.Servers }).ToArray(),
         };
     }
 
@@ -112,9 +145,12 @@ public static class Remote
     }
 
     /// <summary>Saves a computer paired over SSH (the token came back through the SSH session).</summary>
-    public static Machine AddPaired(string id, string name, string address, string token, string os)
+    public static Machine AddPaired(string id, string name, string address, string token, string os, bool friend = false,
+        string? pub = null, string? pin = null, bool viaPublic = false)
     {
-        var m = new Machine(id, name, address, token, os, DateTime.UtcNow);
+        var m = new Machine(id, name, address, token, os, DateTime.UtcNow, friend, pub, pin, viaPublic || address == "");
+        // Never swap a full pairing for a friend's narrower one.
+        lock (Gate) if (friend && machines.Any(x => x.Id == id && !x.Friend)) return machines.First(x => x.Id == id);
         lock (Gate) { machines.RemoveAll(x => x.Id == m.Id); machines.Add(m); Save(MachinesFile, machines); }
         return m;
     }
@@ -153,7 +189,7 @@ public static class Remote
             || x.Contains("virtualbox") || x.Contains("vmware") || x.Contains("wsl");
     }
 
-    static IEnumerable<IPAddress> LanAddresses() =>
+    public static IEnumerable<IPAddress> LanAddresses() =>
         NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && !Virtual(n))
             .SelectMany(n => n.GetIPProperties().UnicastAddresses)
@@ -173,7 +209,18 @@ public static class Remote
 
     // ================================================================ this machine using other hosts
 
-    public record Machine(string Id, string Name, string Address, string Token, string Os, DateTime Paired);
+    /// <summary>Friend = true: a friend's computer that hosts servers for us (we only see ours there).</summary>
+    /// Public/Pin: the friend's computer can also be reached from anywhere (FriendLink.cs); ViaPublic: which way works now.
+    public record Machine(string Id, string Name, string Address, string Token, string Os, DateTime Paired, bool Friend = false,
+        string? Public = null, string? Pin = null, bool ViaPublic = false)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool CanFlip => Public != null && Pin != null && Address != "";
+        public string Url(string pathAndQuery) => ViaPublic && Public != null ? $"https://{Public}{pathAndQuery}" : $"http://{Address}{pathAndQuery}";
+        [System.Text.Json.Serialization.JsonIgnore]
+        public HttpClient Client => ViaPublic && Pin != null ? FriendLink.Client(Pin) : Http;
+    }
+    static void SetRoute(string id, bool viaPublic) { lock (Gate) { var i = machines.FindIndex(x => x.Id == id); if (i >= 0 && machines[i].ViaPublic != viaPublic) { machines[i] = machines[i] with { ViaPublic = viaPublic }; Save(MachinesFile, machines); } } }
     static List<Machine> machines = Load<Machine>(MachinesFile);
     public static Machine? Get(string id) { lock (Gate) return machines.FirstOrDefault(m => m.Id == id); }
     public static List<Machine> All() { lock (Gate) return machines.ToList(); }
@@ -239,18 +286,46 @@ public static class Remote
 
     public static async Task<HttpResponseMessage> Send(Machine m, HttpMethod method, string pathAndQuery, HttpContent? body, CancellationToken ct)
     {
-        var req = new HttpRequestMessage(method, $"http://{m.Address}{pathAndQuery}") { Content = body };
+        m = Get(m.Id) ?? m; // the way that works may have changed since the caller looked
+        try { return await SendOnce(m, method, pathAndQuery, body, ct); }
+        catch (Exception e) when (e is HttpRequestException && body is null && m.CanFlip)
+        {
+            // Can't connect this way (left home, or came back): try the other way and remember it.
+            var other = m with { ViaPublic = !m.ViaPublic };
+            var res = await SendOnce(other, method, pathAndQuery, null, ct);
+            SetRoute(m.Id, other.ViaPublic);
+            return res;
+        }
+    }
+
+    static async Task<HttpResponseMessage> SendOnce(Machine m, HttpMethod method, string pathAndQuery, HttpContent? body, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(method, m.Url(pathAndQuery)) { Content = body };
         req.Headers.Add(Header, m.Token);
-        return await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        return await m.Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
     /// <summary>Is a paired computer reachable? Returns its check (memory, disk…) or null.</summary>
     public static async Task<JsonNode?> Check(Machine m)
     {
+        // A friend's computer: prefer the home network when it answers, else the public address.
+        if (m.CanFlip)
+        {
+            var near = TryCheck(m with { ViaPublic = false }, 2500);
+            var far = TryCheck(m with { ViaPublic = true }, 8000);
+            if (await near is { } a) { SetRoute(m.Id, false); return a; }
+            if (await far is { } b) { SetRoute(m.Id, true); return b; }
+            return null;
+        }
+        return await TryCheck(m, 3000);
+    }
+
+    static async Task<JsonNode?> TryCheck(Machine m, int ms)
+    {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            using var res = await Send(m, HttpMethod.Get, "/api/check", null, cts.Token);
+            using var cts = new CancellationTokenSource(ms);
+            using var res = await SendOnce(m, HttpMethod.Get, "/api/check", null, cts.Token);
             return res.IsSuccessStatusCode ? JsonNode.Parse(await res.Content.ReadAsStringAsync(cts.Token)) : null;
         }
         catch { return null; }

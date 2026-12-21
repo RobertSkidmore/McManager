@@ -15,7 +15,14 @@ builder.Host.UseWindowsService(o => o.ServiceName = "McManagerHost");
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(120));
 // The app on this PC uses 127.0.0.1; paired computers use the network port (their own token, see Remote.cs).
 // Players' games fetch server resource packs from the pack port (read-only, see Packs.cs).
-builder.WebHost.UseUrls($"http://127.0.0.1:{port}", $"http://0.0.0.0:{Remote.Port}", $"http://0.0.0.0:{Packs.Port}");
+// Friends from anywhere come in through the encrypted port, which only playit.gg's tunnel reaches (FriendLink.cs).
+builder.WebHost.ConfigureKestrel(k =>
+{
+    k.Listen(System.Net.IPAddress.Loopback, port);
+    k.Listen(System.Net.IPAddress.Any, Remote.Port);
+    k.Listen(System.Net.IPAddress.Any, Packs.Port);
+    k.Listen(System.Net.IPAddress.Loopback, FriendLink.Port, l => l.UseHttps(FriendLink.Cert()));
+});
 builder.Logging.ClearProviders().AddSimpleConsole(o => o.SingleLine = true).AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Services.ConfigureHttpJsonOptions(o => { o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase; });
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
@@ -27,16 +34,27 @@ app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path.Value ?? "";
     if (ctx.Connection.LocalPort == Packs.Port) { await Packs.Serve(ctx); return; }
-    if (ctx.Connection.LocalPort == Remote.Port)
+    var outside = ctx.Connection.LocalPort == FriendLink.Port;
+    if (ctx.Connection.LocalPort == Remote.Port || outside)
     {
-        // From another computer: only pairing without a token; with a paired token, servers but not pairing or machines.
-        var free = path is "/api/health" or "/api/pair/claim";
-        var blocked = path.StartsWith("/api/pair/") && !free || path.StartsWith("/api/machines");
-        if (blocked || (!free && !Remote.Allowed(ctx.Request.Headers[Remote.Header])))
+        // From another computer: only pairing (and friends asking for a server) without a token; with a paired
+        // token, servers but not pairing or machines. A friend's token only reaches the servers made for them.
+        // From the internet (outside): only friends asking and friends' own servers; never pairing or full control.
+        var free = path is "/api/health" || (path == "/api/pair/claim" && !outside) || path.StartsWith("/api/friend-host/");
+        var blocked = path.StartsWith("/api/pair/") && !free || path.StartsWith("/api/machines") || path.StartsWith("/api/asking");
+        var who = free ? null : Remote.Who(ctx.Request.Headers[Remote.Header]);
+        if (blocked || (!free && who is null) || (outside && who != null && who.Servers == null))
         {
             ctx.Response.StatusCode = 401;
-            await ctx.Response.WriteAsJsonAsync(new { error = "This computer isn't paired" });
+            await ctx.Response.WriteAsJsonAsync(new { error = outside && who != null ? "Use your home network or Tailscale for this computer" : "This computer isn't paired" });
             return;
+        }
+        if (outside && path == "/api/health") { await ctx.Response.WriteAsJsonAsync(new { ok = true }); return; } // no folder names to the internet
+        if (who?.Servers != null)
+        {
+            var why = path.StartsWith("/api/hosting") ? "Not allowed" : await FriendHost.Guard(ctx, who);
+            if (why != null) { ctx.Response.StatusCode = 403; await ctx.Response.WriteAsJsonAsync(new { error = why }); return; }
+            ctx.Items["friend"] = who;
         }
         await next();
         return;
@@ -53,6 +71,7 @@ app.Use(async (ctx, next) =>
 ServerManager.Load();
 Agents.StartAll();
 foreach (var s in ServerManager.List.Where(s => s.Info.Ready)) try { Playit.StartFor(s); } catch { }
+FriendHost.Startup();
 // The PC's network address can change between restarts: re-point servers that offer a resource pack.
 _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(30)); foreach (var s in ServerManager.List.Where(s => s.Info.Ready).ToList()) await Packs.Refresh(s, CancellationToken.None); });
 app.Lifetime.ApplicationStopping.Register(() =>
@@ -72,12 +91,32 @@ app.MapPost("/api/pair/close", () => { Remote.Close(); return Results.Ok(); });
 app.MapPost("/api/pair/claim", (PairClaim c) => Remote.Claim(c.Code, c.Name));
 app.MapDelete("/api/pair/clients/{id}", (string id) => Remote.Unpair(id) ? Results.Ok() : Results.NotFound());
 
+// ---- friends ask for a server here (Machine settings → Host for friends); the owner approves
+app.MapGet("/api/hosting", () => FriendHost.Overview());
+app.MapPut("/api/hosting", (FriendHost.SettingsEdit e) => FriendHost.Update(e));
+app.MapPost("/api/hosting/link", () => FriendHost.NewLink());
+app.MapPost("/api/hosting/public", () => FriendLink.Setup());
+app.MapPost("/api/hosting/requests/{id}/approve", (string id, FriendHost.Decision d) => FriendHost.Approve(id, d));
+app.MapPost("/api/hosting/requests/{id}/decline", (string id, FriendHost.Decision d) => FriendHost.Decline(id, d));
+// what a friend's computer calls (remote port, with the key from the host link or the request's own secret)
+const string AskHeader = Remote.Header + "-Request";
+app.MapPost("/api/friend-host/info", (FriendHost.InfoAsk a) => FriendHost.Info(a));
+app.MapPost("/api/friend-host/request", (FriendHost.Ask a) => FriendHost.Receive(a));
+app.MapGet("/api/friend-host/request/{id}", (HttpContext c, string id) => FriendHost.Check(id, c.Request.Headers[AskHeader]));
+app.MapPost("/api/friend-host/request/{id}/collected", (HttpContext c, string id) => FriendHost.Collected(id, c.Request.Headers[AskHeader]));
+app.MapPost("/api/friend-host/request/{id}/cancel", (HttpContext c, string id) => FriendHost.Withdraw(id, c.Request.Headers[AskHeader]));
+// this PC asking a friend for a server
+app.MapGet("/api/asking", async () => await FriendHost.MySent());
+app.MapPost("/api/asking/look", (FriendHost.LinkAsk a) => FriendHost.Look(a));
+app.MapPost("/api/asking", (FriendHost.SendAsk a) => FriendHost.Send(a));
+app.MapDelete("/api/asking/{id}", (string id) => FriendHost.CancelSent(id));
+
 // ---- other computers this PC manages
 app.MapGet("/api/machines", async () =>
 {
     var list = Remote.All();
     var checks = await Task.WhenAll(list.Select(Remote.Check));
-    return list.Select((m, i) => new { m.Id, m.Name, m.Address, m.Os, m.Paired, online = checks[i] != null, check = checks[i] });
+    return list.Select((m, i) => new { m.Id, m.Name, m.Address, m.Os, m.Paired, m.Friend, online = checks[i] != null, check = checks[i] });
 });
 app.MapPost("/api/machines/ssh-install", (SshInstall.Request r) =>
 {
@@ -202,13 +241,17 @@ async Task<object> Summary(ServerProcess s)
     return new
     {
         s.Info.Id, s.Info.Name, s.Info.Icon, s.Info.Port, s.Info.MaxPlayers, s.Info.MemoryMb, s.Info.Minecraft, s.Info.Ready, s.Info.Mods,
-        s.Info.OwnerName, s.Info.Created,
+        s.Info.OwnerName, s.Info.Created, s.Info.HostedForName, hostedForFriend = s.Info.HostedFor != null,
         state, address = s.Info.PublicAddress, lanAddress = $"{Jobs.LanIp()}:{s.Info.Port}", online,
         status = st, // the agent's full status (TPS, memory, uptime, last backup...) for the dashboard
     };
 }
 
-app.MapGet("/api/servers", async () => await Task.WhenAll(ServerManager.List.Select(Summary)));
+app.MapGet("/api/servers", async (HttpContext ctx) =>
+{
+    var friend = ctx.Items["friend"] as Remote.Client; // a friend's computer sees only its own servers here
+    return await Task.WhenAll(ServerManager.List.Where(s => friend is null || friend.Servers!.Contains(s.Info.Id)).Select(Summary));
+});
 app.MapGet("/api/servers/{id}", async (string id) => ServerManager.Get(id) is { } s ? Results.Ok(await Summary(s)) : Results.NotFound());
 
 // Owner edits from Settings: name, memory (applies at the next start), players at once.
@@ -246,6 +289,7 @@ app.MapDelete("/api/servers/{id}", async (string id) =>
     await Agents.Retire(id);
     try { await s.Stop(TimeSpan.FromSeconds(30)); } catch { }
     ServerManager.Remove(id);
+    Remote.DropServer(id);
     var bin = Paths.Dir(Path.Combine(Paths.Data, "deleted"));
     var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
     try { Directory.Move(s.Dir, Path.Combine(bin, $"{id}-{stamp}")); } catch (Exception ex) { return Results.Problem($"Stopped, but the files could not be moved: {ex.Message}"); }
