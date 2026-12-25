@@ -1,0 +1,28 @@
+/* The page without WebGL or without JavaScript: the same rooms as pictures, one after another. */
+.dig { height: auto !important; }
+.stage { position: static !important; height: auto !important; contain: none !important; overflow: visible !important; background: #f2c868 !important; }
+.sky, #c, .win, .gauge, .apps, .back, .card, .glow, .tags, .mapui, [data-say=rooms] p { display: none !important; }
+.over { position: static !important; }
+.title { position: static !important; padding: 120px 24px 0; max-width: 1320px; margin: 0 auto; font-size: clamp(38px, 6.4vw, 92px) !important; }
+.over > section, .over > ul { position: static !important; width: auto !important; margin: 0 !important; transform: none !important; opacity: 1 !important; visibility: visible !important; clip-path: none !important; display: block !important; padding: 72px max(24px, calc((100vw - 1272px) / 2)) !important; }
+.over > section::after { content: ''; display: block; margin-top: 40px; aspect-ratio: 1.6; border-radius: 12px; background: center / cover no-repeat; }
+.over h2 { font-size: clamp(34px, 5.4vw, 76px) !important; line-height: 1.04; }
+.over p { font-size: 18px !important; max-width: 36em !important; margin-top: 20px !important; }
+.over .acts { margin-top: 24px !important; }
+.hero { padding-top: 0 !important; background: #f2c868; color: #2a1210 !important; }
+.hero::after { background-image: url(./pics/flat-hero.webp) !important; }
+.mapsay { background: #f2c868; color: #2a1210; } .mapsay::after { background-image: url(./pics/flat-map.webp) !important; }
+[data-say=friends] { background: #7c322c; color: #fff0d2; } [data-say=friends]::after { background-image: url(./pics/flat-friends.webp) !important; }
+[data-say=backups] { background: #e0795f; } [data-say=backups]::after { background-image: url(./pics/flat-backups.webp) !important; }
+[data-say=mods] { background: #ecdcc0; } [data-say=mods]::after { background-image: url(./pics/flat-mods.webp) !important; }
+[data-say=speed] { background: #256866; color: #fff0d2; } [data-say=speed]::after { background-image: url(./pics/flat-speed.webp) !important; }
+[data-say=stats] { background: #2f3f63; color: #fff0d2; } [data-say=stats]::after { background-image: url(./pics/flat-stats.webp) !important; }
+[data-say=rooms] { background: #1d2238; color: #fff0d2; padding-bottom: 0 !important; } [data-say=rooms]::after { background-image: url(./pics/flat-rooms.webp) !important; }
+.over > .rooms { background: #1d2238; display: grid !important; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 24px; padding-top: 40px !important; }
+.rooms li { position: static !important; transform: none !important; opacity: 1 !important; visibility: visible !important; width: auto !important; height: auto !important; margin: 0 !important; }
+.rooms button { height: auto !important; pointer-events: none; }
+.rooms b { font-size: 18px !important; } .rooms span { font-size: 16px !important; }
+.last { top: auto !important; translate: none !important; background: #1b2350; } .last::after { background-image: url(./pics/flat-night.webp) !important; }
+.hero p { position: static !important; height: auto !important; color: #2a1210 !important; }
+.hero .btn, .last .btn { flex: none !important; }
+@media (max-width: 760px) { .files, .dlhead, .qa { grid-template-columns: 1fr !important; } .files .big { flex-direction: column; align-items: start !important; } .files .big img { height: 380px !important; } .nav .link { display: none; } footer a { display: inline-block; padding: 8px 0; } }
